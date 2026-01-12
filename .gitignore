@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.env
+
+# Data (do NOT commit raw datasets)
+data/raw/
+data/processed/
+
+# Virtual environments
+.venv/
+venv/
+
+# OS
+.DS_Store
+
