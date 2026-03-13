@@ -96,4 +96,3 @@ python3 scripts/pipeline.py
 - **Forecasting**: Integrate predictive models for future climate trends.
 
 ---
-Built with ❤️ by Gaurang
