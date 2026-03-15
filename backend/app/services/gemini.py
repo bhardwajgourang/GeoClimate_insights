@@ -21,7 +21,7 @@ async def generate_climatology_summary(city_name: str, stats: dict) -> str:
     if not API_KEY:
         return f"AI Summary unavailable: GEMINI_API_KEY not set. (Mock: {city_name} is a great place!)"
 
-    model = genai.GenerativeModel('gemini-1.5-flash')
+    model = genai.GenerativeModel('gemini-flash-latest')
     
     # Construct a prompt with the data
     prompt = f"""
@@ -40,11 +40,21 @@ async def generate_climatology_summary(city_name: str, stats: dict) -> str:
     Keep it engaging and suitable for a dashboard.
     """
 
-    try:
-        # Run in executor if sync, or use async method if available (SDK supports it?)
-        # The Python SDK `generate_content_async` is available in newer versions.
-        response = await model.generate_content_async(prompt)
-        return response.text
-    except Exception as e:
-        logger.error(f"Gemini API Error: {e}")
-        return "Unable to generate AI summary at this time."
+    import asyncio
+    
+    max_retries = 3
+    base_delay = 5  # increased start delay
+
+    for attempt in range(max_retries):
+        try:
+            response = await model.generate_content_async(prompt)
+            return response.text
+        except Exception as e:
+            error_str = str(e)
+            if "429" in error_str and attempt < max_retries - 1:
+                wait_time = base_delay * (3 ** attempt) # 5, 15, 45 seconds
+                logger.warning(f"Gemini Rate Limit (429). Retrying in {wait_time}s... (Attempt {attempt + 1}/{max_retries})")
+                await asyncio.sleep(wait_time)
+            else:
+                logger.error(f"Gemini API Error: {e}")
+                return "Unable to generate AI summary at this time (Quota Exceeded or Error)."
