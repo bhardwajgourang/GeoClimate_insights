@@ -32,7 +32,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 export const ForecastChart: React.FC<Props> = ({ variable, historical, forecast }) => {
     const isTemp = variable === 'T2M';
     const color = isTemp ? '#ef4444' : '#3b82f6';
-    const lastHistoricalYear = historical.at(-1)?.year ?? 0;
+    const lastHistoricalYear = historical[historical.length - 1]?.year ?? 0;
 
     const chartData = [
         ...historical.map(d => ({ year: d.year, historical: d.value })),
@@ -49,7 +49,7 @@ export const ForecastChart: React.FC<Props> = ({ variable, historical, forecast 
                 {isTemp ? '🌡️ Temperature Trend & Forecast' : '🌧️ Precipitation Trend & Forecast'}
             </h3>
             <p className="text-xs text-slate-400 dark:text-slate-500 mb-4">
-                Historical (1985–{lastHistoricalYear}) · Forecast to {forecast.at(-1)?.year}
+                Historical (1985–{lastHistoricalYear}) · Forecast to {forecast[forecast.length - 1]?.year}
             </p>
             <ResponsiveContainer width="100%" height="85%">
                 <ComposedChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
