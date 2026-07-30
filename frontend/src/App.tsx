@@ -4,6 +4,7 @@ import { DashboardLayout } from './components/DashboardLayout';
 import { ClimatologyChart } from './components/ClimatologyChart';
 import { StationMap } from './components/StationMap';
 import { StationSearch } from './components/StationSearch';
+import { ForecastChart } from './components/ForecastChart';
 
 interface ClimatologyData {
     month: number;
@@ -18,13 +19,19 @@ interface Station {
     longitude: number;
 }
 
+interface ForecastData {
+    historical: { year: number; value: number }[];
+    forecast: { year: number; value: number; lower: number; upper: number }[];
+}
+
 function App() {
     const [data, setData] = useState<ClimatologyData[]>([]);
-    const [station, setStation] = useState<Station>({ id: 1, name: "New Delhi", latitude: 28.7041, longitude: 77.1025 }); // Default
+    const [station, setStation] = useState<Station>({ id: 101, name: "New Delhi", latitude: 28.6139, longitude: 77.209 });
     const [loading, setLoading] = useState(true);
     const [summary, setSummary] = useState<string | null>(null);
     const [summaryLoading, setSummaryLoading] = useState(false);
-    const [showSummary, setShowSummary] = useState(false); // NEW STATE: Toggle AI Insight
+    const [showSummary, setShowSummary] = useState(false);
+    const [forecastData, setForecastData] = useState<{ T2M?: ForecastData; PRECTOTCORR?: ForecastData } | null>(null);
 
     useEffect(() => {
         setLoading(true);
@@ -45,7 +52,7 @@ function App() {
 
         // Fetch AI Summary
         setSummaryLoading(true);
-        setShowSummary(false); // Hide summary when changing cities
+        setShowSummary(false);
         api.post('/summary', { station_id: station.id })
             .then((res) => setSummary(res.data.summary))
             .catch((err) => {
@@ -53,6 +60,12 @@ function App() {
                 setSummary("Could not generate summary.");
             })
             .finally(() => setSummaryLoading(false));
+
+        // Fetch Forecast
+        setForecastData(null);
+        api.get(`/forecast/${station.id}`)
+            .then((res) => setForecastData(res.data))
+            .catch((err) => console.error('Forecast error:', err));
 
     }, [station.id]);
 
@@ -125,6 +138,31 @@ function App() {
                         <ClimatologyChart data={data} metric="temperature" />
                         <ClimatologyChart data={data} metric="precipitation" />
                     </div>
+
+                    {/* Forecast Section */}
+                    {forecastData && (
+                        <>
+                            <div className="flex items-center gap-3 pt-2">
+                                <h3 className="text-xl font-bold text-slate-800 dark:text-white">ML Forecast</h3>
+                                <span className="px-3 py-1 bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300 rounded-full text-xs font-bold uppercase tracking-wider border border-violet-200 dark:border-violet-800/50">
+                                    Prophet Model · 15yr
+                                </span>
+                            </div>
+                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                                {forecastData.T2M && (
+                                    <ForecastChart variable="T2M" historical={forecastData.T2M.historical} forecast={forecastData.T2M.forecast} />
+                                )}
+                                {forecastData.PRECTOTCORR && (
+                                    <ForecastChart variable="PRECTOTCORR" historical={forecastData.PRECTOTCORR.historical} forecast={forecastData.PRECTOTCORR.forecast} />
+                                )}
+                            </div>
+                        </>
+                    )}
+                    {!forecastData && (
+                        <p className="text-sm text-slate-400 dark:text-slate-500 text-center py-4">
+                            ⏳ Forecast unavailable — run the pipeline to ingest yearly data.
+                        </p>
+                    )}
                 </div>
 
                 {/* Right Panel Layout (Search + Map) */}

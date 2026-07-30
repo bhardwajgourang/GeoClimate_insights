@@ -93,7 +93,7 @@ for i, city in enumerate(INDIAN_CITIES):
     })
 
 START_DATE = "1985-01-01"
-END_DATE = "2014-12-31"
+END_DATE = "2024-12-31"
 PARAMETERS = ["T2M", "PRECTOTCORR"]
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/climacast")
@@ -137,7 +137,7 @@ async def process_data(city):
             data = json.load(f)
     except FileNotFoundError:
         print(f"❌ [{city['name']}] File not found, skipping.")
-        return None
+        return None, None
 
     records = data["properties"]["parameter"]
     df = pd.DataFrame.from_dict(records)
@@ -153,14 +153,20 @@ async def process_data(city):
         .reset_index()
         .round(1)
     )
-    return climatology
 
-async def insert_db(pool, city, climatology):
+    df["year"] = df.index.year
+    yearly = (
+        df.groupby("year")[PARAMETERS]
+        .mean()
+        .reset_index()
+        .round(2)
+    )
+    return climatology, yearly
+
+async def insert_db(pool, city, climatology, yearly):
     if climatology is None: return
 
-    # print(f"  - [{city['name']}] Db Insert...")
     async with pool.acquire() as conn:
-        # Insert Station
         await conn.execute("""
             INSERT INTO stations (id, name, latitude, longitude)
             VALUES ($1, $2, $3, $4)
@@ -168,30 +174,39 @@ async def insert_db(pool, city, climatology):
             SET name = EXCLUDED.name, latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude
         """, city["id"], city["name"], city["lat"], city["lon"])
 
-        # Clear old data
         await conn.execute("DELETE FROM monthly_climatology WHERE station_id=$1", city["id"])
+        await conn.execute("DELETE FROM yearly_obs WHERE station_id=$1", city["id"])
 
-        # Insert Data
-        # Batch insert would be faster but simple loop is okay for 24 rows per city
         for _, row in climatology.iterrows():
             await conn.execute("""
                 INSERT INTO monthly_climatology (station_id, month, variable, value)
                 VALUES ($1, $2, 'T2M', $3)
                 ON CONFLICT (station_id, month, variable) DO UPDATE SET value = EXCLUDED.value
             """, city["id"], int(row["month"]), float(row["T2M"]))
-            
             await conn.execute("""
                 INSERT INTO monthly_climatology (station_id, month, variable, value)
                 VALUES ($1, $2, 'PRECTOTCORR', $3)
                 ON CONFLICT (station_id, month, variable) DO UPDATE SET value = EXCLUDED.value
             """, city["id"], int(row["month"]), float(row["PRECTOTCORR"]))
 
+        if yearly is not None:
+            for _, row in yearly.iterrows():
+                await conn.execute("""
+                    INSERT INTO yearly_obs (station_id, year, variable, value)
+                    VALUES ($1, $2, 'T2M', $3)
+                    ON CONFLICT (station_id, year, variable) DO UPDATE SET value = EXCLUDED.value
+                """, city["id"], int(row["year"]), float(row["T2M"]))
+                await conn.execute("""
+                    INSERT INTO yearly_obs (station_id, year, variable, value)
+                    VALUES ($1, $2, 'PRECTOTCORR', $3)
+                    ON CONFLICT (station_id, year, variable) DO UPDATE SET value = EXCLUDED.value
+                """, city["id"], int(row["year"]), float(row["PRECTOTCORR"]))
 async def process_city_full(session, pool, city, semaphore):
     async with semaphore:
         try:
             await fetch_file(session, city)
-            clim = await process_data(city)
-            await insert_db(pool, city, clim)
+            clim, yearly = await process_data(city)
+            await insert_db(pool, city, clim, yearly)
             print(f"✅ [{city['name']}] Done.")
         except Exception as e:
             print(f"❌ [{city['name']}] Failed: {e}")

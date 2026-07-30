@@ -72,6 +72,28 @@ async def get_climatology_for_station(station_id: int):
     finally:
         await conn.close()
 
+async def write_yearly_obs(station_id: int, year: int, variable: str, value: float):
+    conn = await get_connection()
+    try:
+        await conn.execute("""
+            INSERT INTO yearly_obs (station_id, year, variable, value)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (station_id, year, variable) DO UPDATE SET value = EXCLUDED.value
+        """, station_id, year, variable, value)
+    finally:
+        await conn.close()
+
+async def get_yearly_obs(station_id: int) -> List[Dict[str, Any]]:
+    conn = await get_connection()
+    try:
+        rows = await conn.fetch("""
+            SELECT year, variable, value FROM yearly_obs
+            WHERE station_id = $1 ORDER BY variable, year
+        """, station_id)
+        return [dict(r) for r in rows]
+    finally:
+        await conn.close()
+
 # Simple aggregated stats
 async def get_stats(station_id: int, start: str, end: str):
     conn = await get_connection()

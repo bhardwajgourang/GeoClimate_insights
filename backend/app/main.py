@@ -3,7 +3,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.api import stations, climatology, ai_summary
+from app.api import stations, climatology, ai_summary, forecast
 from app.db import init_db
 import asyncio
 
@@ -21,6 +21,7 @@ app.add_middleware(
 app.include_router(stations.router)
 app.include_router(climatology.router)
 app.include_router(ai_summary.router)
+app.include_router(forecast.router)
 
 @app.get("/health")
 async def health():

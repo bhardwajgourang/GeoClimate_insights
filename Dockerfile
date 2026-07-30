@@ -5,11 +5,11 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # Copy requirements and install
-COPY requirements.txt /app/requirements.txt
+COPY backend/app/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
 # Copy app code
-COPY app /app/app
+COPY backend/app /app/app
 
 # Copy entrypoint (optional)
 ENV PYTHONPATH=/app
